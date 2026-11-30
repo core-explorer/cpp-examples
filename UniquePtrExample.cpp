@@ -14,13 +14,16 @@ struct PS4 {
 	int getRandomNumber() { return value; }
 };
 
+template<class C>
+auto opaque(C&& c) { return c.get(); }
+
 int main() {
 	// this is a C-style unsafe raw pointer
 	PS3* raw_ptr;
 	// initialize it to nullptr to be safe
 	raw_ptr = nullptr;
 	// we can use a unique_ptr that manages memory for us and get a raw pointer from it
-	raw_ptr = std::unique_ptr<PS3>(new PS3).get();
+	raw_ptr = opaque(std::unique_ptr<PS3>(new PS3));
 
 	// even better is to use std::make_unique which is safer and cleaner
 	auto b = std::make_unique<PS4>();

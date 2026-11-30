@@ -1,0 +1,34 @@
+name: Test building
+run-name: test building alpine-dynamic linux amd64 debug
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build and test inside Alpine
+        run: |
+          echo core | sudo tee /proc/sys/kernel/core_pattern
+          podman run --rm \
+            -v "${{ github.workspace }}:/workspace:Z" \
+            -w /workspace \
+            docker.io/library/alpine:latest \
+            sh -c "apk add --no-cache build-base clang musl-dev musl-dbg lld lldb llvm libc++-dev libc++-static llvm-libunwind-dev llvm-libunwind-static compiler-rt cmake fmt-dev && ./compile.sh -c -d && ./build_one.sh latest && ls \$(pwd)/target/latest/*Example | xargs -n1 ./cp_sysroot.sh && ls \$(pwd)/target/latest/*.so | xargs -n1 ./cp_sysroot.sh && ldd target/latest/NewExample | xargs -n1 | grep "^/" | xargs -n1 ./cp_sysroot.sh && ldd target/latest/NewExample | xargs -n1 | grep "^/" | xargs -n1 ./cp_dbg_sysroot.sh"
+
+      - name: Upload coredumps
+        uses: actions/upload-artifact@v7
+        with:
+          name: cpp-examples-alpine-dynamic-x86_64-debug-coredumps
+          path: target/latest/*.core
+          if-no-files-found: error
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: cpp-examples-alpine-dynamic-x86_64-debug-binaries
+          path: sysroot
+          if-no-files-found: error
+

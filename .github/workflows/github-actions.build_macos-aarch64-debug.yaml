@@ -1,0 +1,67 @@
+name: Test building
+run-name: test building macos debug
+on: [push, pull_request]
+jobs:
+  Github-Actions-Build-macos-aarch64:
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v7
+      - name: Compile with apple-clang
+        run: |
+          cd ${{ github.workspace }}
+          ./compile.sh -d
+          ./build_one.sh latest
+          ls $(pwd)/target/latest/*Example | xargs -n1 ./cp_sysroot.sh
+          ls $(pwd)/target/latest/*.dylib | xargs -n1 ./cp_sysroot.sh
+          # 1. Locate Xcode's dsc_extractor.bundle
+          DEVELOPER_DIR=$(xcode-select -p)
+          BUNDLE=$(find "$DEVELOPER_DIR" -name "dsc_extractor.bundle" 2>/dev/null | head -n 1)
+          echo "Found bundle: $BUNDLE"
+
+          # 2. Compile a 12-line C wrapper to call Apple's extractor
+          cat << 'EOF' > /tmp/extract_dsc.c
+          #include <dlfcn.h>
+          #include <stdio.h>
+
+          typedef int (*extractor_fn)(const char* shared_cache_file_path, const char* extraction_root_path, void (^progress)(unsigned current, unsigned total));
+
+          int main(int argc, char* argv[]) {
+            if (argc != 4) return 1;
+            printf("argv[1]=%s\n", argv[1]);
+            printf("argv[2]=%s\n", argv[2]);
+            printf("argv[3]=%s\n", argv[3]);
+            void* handle = dlopen(argv[1], RTLD_LAZY);
+            if (!handle) { fprintf(stderr, "%s\n", dlerror()); return 1; }
+            extractor_fn extract = (extractor_fn)dlsym(handle, "dyld_shared_cache_extract_dylibs_progress");
+            if (!extract) { fprintf(stderr, "%s\n", dlerror()); return 1; }
+            return extract(argv[2], argv[3], ^(unsigned c, unsigned t) {
+                if (c % 200 == 0 || c == t) fprintf(stderr, "\rExtracted %u / %u", c, t);
+            });
+          }
+          EOF
+
+          clang /tmp/extract_dsc.c -o /tmp/extract_dsc
+
+          # 3. Run the extraction
+          /tmp/extract_dsc "$BUNDLE" "/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_arm64e" ./tmp_dsc_dump
+          du ./tmp_dsc_dump
+          otool -L target/latest/NewExample | xargs -n1 | grep "^/"
+          otool -L target/latest/NewExample | xargs -n1 | grep "^/" | xargs -n1 ./cp_sysroot.sh ./tmp_dsc_dump
+          find sysroot -exec otool -L {} \; | xargs -n1 | grep "^/"
+          find sysroot -exec otool -L {} \; | xargs -n1 | grep "^/" | xargs -n1 ./cp_sysroot.sh ./tmp_dsc_dump
+
+      - name: Upload coredumps
+        uses: actions/upload-artifact@v7
+        with:
+          name: cpp-examples-macos-aarch64-debug-coredumps
+          path: target/latest/*.core
+          if-no-files-found: error
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: cpp-examples-macos-aarch64-debug-binaries
+          path: sysroot
+          if-no-files-found: error
+

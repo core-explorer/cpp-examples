@@ -1,0 +1,36 @@
+name: Test building
+run-name: test building clang amd64 debug
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Compile with clang
+        run: |
+          cd ${{ github.workspace }}
+          sudo apt-get update && sudo apt-get install gdb libc++-dev
+          echo core | sudo tee /proc/sys/kernel/core_pattern
+          ./compile.sh -c -d
+          ./build_one.sh latest
+          ls $(pwd)/target/latest/*Example | xargs -n1 ./cp_sysroot.sh
+          ls $(pwd)/target/latest/*.so | xargs -n1 ./cp_sysroot.sh
+          ldd target/latest/NewExample | xargs -n1 | grep "^/" | xargs -n1 ./cp_sysroot.sh
+
+      - name: Upload coredumps
+        uses: actions/upload-artifact@v7
+        with:
+          name: cpp-examples-clang-amd64-debug-coredumps
+          path: target/latest/*.core
+          if-no-files-found: error
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: cpp-examples-clang-amd64-debug-binaries
+          path: sysroot
+          if-no-files-found: error
+

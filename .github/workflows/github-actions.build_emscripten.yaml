@@ -1,0 +1,18 @@
+name: Test building
+run-name: test building emscripten
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Compile with emscripten
+        run: |
+          cd ${{ github.workspace }}
+          sudo apt-get install emscripten
+          ./compile.sh --node --debug
+
+      - run: echo "job status ${{ job.status }}."
